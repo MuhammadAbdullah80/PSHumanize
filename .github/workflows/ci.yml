@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate the manifest
+        shell: pwsh
+        run: Test-ModuleManifest -Path ./PSHumanize/PSHumanize.psd1 | Format-List Name, Version
+
+      - name: Run tests on PowerShell Core
+        shell: pwsh
+        run: ./tests/run.ps1
+
+      - name: Run tests on Windows PowerShell 5.1
+        if: matrix.os == 'windows-latest'
+        shell: powershell
+        run: ./tests/run.ps1
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PSScriptAnalyzer
+        shell: pwsh
+        run: Install-Module PSScriptAnalyzer -Force -Scope CurrentUser -ErrorAction Stop
+      - name: Analyze
+        shell: pwsh
+        run: |
+          # The test harness calls its own helpers positionally on purpose;
+          # three-argument Expect lines read better than named parameters.
+          $found = Invoke-ScriptAnalyzer -Path . -Recurse -Severity Error,Warning -ExcludeRule PSAvoidUsingPositionalParameters
+          if ($found) { $found | Format-Table -AutoSize; throw "PSScriptAnalyzer reported $($found.Count) issue(s)" }
+          Write-Output 'PSScriptAnalyzer found nothing'
